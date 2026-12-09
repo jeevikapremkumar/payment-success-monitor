@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Payment Success-Rate Monitor</title>
+<meta name="claude:search" content="Dashboard monitoring payment success rate on 917,000 simulated UPI, card, netbanking and wallet transactions over 60 days. Shows daily trend, success by method, failure reasons and automatically detected anomaly alerts with an incident drill-down. Resembles a payment gateway operations or observability dashboard.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--tx:#1f2a44;--mut:#6b7385;--bd:#e3e6ec;--ac:#2f5bea;--bad:#d64545;--ok:#1f9d6b;--warn:#d98a1c;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12151c;--card:#1a1f2b;--tx:#e8ebf2;--mut:#9aa3b5;--bd:#2a3140;--ac:#6b8cff;--bad:#ff6b6b;--ok:#3ecf9a;--warn:#f0ad3e;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#12151c;--card:#1a1f2b;--tx:#e8ebf2;--mut:#9aa3b5;--bd:#2a3140;--ac:#6b8cff;--bad:#ff6b6b;--ok:#3ecf9a;--warn:#f0ad3e;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:20px;margin:0}p.sub{color:var(--mut);margin:4px 0 16px}
+.grid{display:grid;gap:12px}.kpis{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}.two{grid-template-columns:repeat(auto-fit,minmax(320px,1fr));margin-top:12px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px}
+.k{color:var(--mut);font-size:12px}.v{font-size:24px;font-weight:600;margin-top:2px}.v.bad{color:var(--bad)}
+h2{font-size:14px;margin:0 0 8px}.cv{position:relative;height:240px}.cv.tall{height:280px}
+.tw{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--bd);white-space:nowrap}th{color:var(--mut);font-weight:500}
+tr.al{cursor:pointer}tr.al:hover,tr.sel{background:color-mix(in srgb,var(--ac) 10%,transparent)}
+.b{padding:2px 8px;border-radius:99px;font-size:11px;font-weight:600;color:#fff}.HIGH{background:var(--bad)}.CRITICAL{background:#a31d1d}.WARN{background:var(--warn)}
+.note{color:var(--mut);font-size:12px;margin-top:14px}
+</style></head><body><main>
+<h1>Payment Success-Rate Monitor</h1>
+<p class="sub">917,320 simulated transactions · 1 Sep – 30 Oct 2026 · UPI, Card, Netbanking, Wallet</p>
+<div class="grid kpis" id="kpis"></div>
+<div class="card" style="margin-top:12px"><h2>Daily success rate (%) · red dots = alert days</h2><div class="cv"><canvas id="daily"></canvas></div></div>
+<div class="card" style="margin-top:12px"><h2>Anomaly alerts (click a row to inspect)</h2><div class="tw"><table><thead><tr><th>Severity</th><th>Scope</th><th>Window</th><th>Success</th><th>Expected</th><th>Z-score</th><th>Alert fired</th><th>Top failure reason</th></tr></thead><tbody id="al"></tbody></table></div></div>
+<div class="card" style="margin-top:12px"><h2 id="dt">Hourly success rate vs expected baseline</h2><div class="cv tall"><canvas id="hr"></canvas></div></div>
+<div class="grid two"><div class="card"><h2>Success rate by method (%)</h2><div class="cv"><canvas id="mt"></canvas></div></div>
+<div class="card"><h2>Failure reasons (all failed payments)</h2><div class="cv"><canvas id="rs"></canvas></div></div></div>
+<p class="note">All data is simulated (seeded generator, 3 injected incidents + 1 normal dip). Detection: pooled 7-day segment baseline, one-sided binomial z ≤ −4.5, drop ≥ 8 pts, ≥ 40 attempts per 2-hour window.</p>
+</main>
+<script>
+const D=__DATA__;
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const fmt=n=>n.toLocaleString("en-IN");
+document.getElementById("kpis").innerHTML=[["Transactions",fmt(D.kpi.n)],["Overall success rate",D.kpi.sr+"%"],["Failed value","₹"+(D.kpi.fv/1e7).toFixed(2)+" Cr"],["Alerts raised",D.kpi.alerts,"bad"]].map(k=>`<div class="card"><div class="k">${k[0]}</div><div class="v ${k[2]||""}">${k[1]}</div></div>`).join("");
+const alDays=new Set(D.alerts.map(a=>a.start.slice(0,10)));
+const scope=a=>a.method+(a.bank?" / "+a.bank:" (all banks)");
+const tm=s=>s.slice(5,16).replace("T"," ").replace("-","/");
+let charts={};
+function draw(){
+ Chart.defaults.color=css("--mut");Chart.defaults.borderColor=css("--bd");Object.values(charts).forEach(c=>c.destroy());
+ const ac=css("--ac"),bad=css("--bad");
+ charts.d=new Chart(daily,{type:"line",data:{labels:D.daily.d,datasets:[{data:D.daily.sr,borderColor:ac,pointRadius:D.daily.d.map(d=>alDays.has(d)?5:0),pointBackgroundColor:bad,tension:.25}]},options:{maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{min:85,max:95},x:{ticks:{maxTicksLimit:8}}}}});
+ charts.m=new Chart(mt,{type:"bar",data:{labels:D.methods.method,datasets:[{data:D.methods.sr,backgroundColor:ac}]},options:{maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{min:80,max:100}}}});
+ charts.r=new Chart(rs,{type:"bar",data:{labels:D.reasons.r,datasets:[{data:D.reasons.c,backgroundColor:css("--warn")}]},options:{indexAxis:"y",maintainAspectRatio:false,plugins:{legend:{display:false}}}});
+ show(sel);
+}
+let sel=0;
+function show(i){
+ sel=i;const a=D.alerts[i];if(!a)return;const h=D.hourly[a.method],t0=new Date(a.start.replace(" ","T")).getTime();
+ const lo=h.t.findIndex(t=>new Date(t.replace(" ","T")).getTime()>=t0-36*36e5),hi=h.t.findIndex(t=>new Date(t.replace(" ","T")).getTime()>=t0+48*36e5);
+ const s=lo,e=hi<0?h.t.length:hi;
+ dt.textContent=`${a.method} hourly success vs expected · incident ${tm(a.start)} → ${tm(a.end)}`;
+ const inc=h.t.slice(s,e).map(t=>t>=a.start&&t<a.end?css("--bad"):css("--ac"));
+ charts.h&&charts.h.destroy();
+ charts.h=new Chart(hr,{type:"line",data:{labels:h.t.slice(s,e).map(tm),datasets:[{label:"Observed (2h rolling)",data:h.rate.slice(s,e),borderColor:css("--ac"),pointRadius:2,pointBackgroundColor:inc,segment:{borderColor:c=>inc[c.p1DataIndex]===css("--bad")?css("--bad"):css("--ac")}},{label:"Expected (7-day baseline)",data:h.exp.slice(s,e),borderColor:css("--ok"),borderDash:[5,4],pointRadius:0}]},options:{maintainAspectRatio:false,scales:{y:{min:40,max:100},x:{ticks:{maxTicksLimit:10}}}}});
+ document.querySelectorAll("tr.al").forEach((r,j)=>r.classList.toggle("sel",j===i));
+}
+al.innerHTML=D.alerts.map((a,i)=>`<tr class="al" onclick="show(${i})"><td><span class="b ${a.severity}">${a.severity}</span></td><td>${scope(a)}</td><td>${tm(a.start)} → ${tm(a.end).slice(6)}</td><td>${(a.min_rate*100).toFixed(0)}%</td><td>${(a.exp*100).toFixed(0)}%</td><td>${a.min_z.toFixed(1)}</td><td>${tm(a.detected_at)}</td><td>${a.top_reason}</td></tr>`).join("");
+draw();matchMedia("(prefers-color-scheme: dark)").addEventListener("change",draw);
+</script></body></html>
