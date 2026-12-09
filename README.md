@@ -25,6 +25,7 @@ SQL used for the metrics is in queries.sql.
 - Baseline = pooled success rate of the same segment over the previous 7 days.
 - Alert when the one-sided binomial z-score <= -4.5, the drop is >= 8 percentage points and the window has >= 40 attempts. The z-score accounts for volume, so quiet night hours do not trigger noise.
 - Consecutive alerting windows merge into one incident. A method x bank alert is suppressed if a method-level alert already covers it. The dominant failure reason in the window is attached as a first root-cause hint, and severity is set from the lowest success rate (WARN / HIGH / CRITICAL).
+- - Alert windows can start up to 1 hour before the true incident start because of the 2-hour rolling window.
 
 ## Result (against the injected ground truth)
 | Injected incident | Alert raised | Alert fired | Lag from start |
