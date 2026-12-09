@@ -11,7 +11,7 @@ python generate_data.py        # builds data/payments.db (SQLite)
 python detect_anomalies.py     # prints alerts, writes alerts.csv + data/dashboard_data.json
 python build_dashboard.py      # writes dashboard.html (open in any browser)
 ```
-SQL used for the metrics is in `sql/queries.sql`.
+SQL used for the metrics is in queries.sql.
 
 ## Detection method
 - Every hour, success counts are aggregated per method (UPI, Card, Netbanking, Wallet) and per method x bank, using a 2-hour rolling window.
